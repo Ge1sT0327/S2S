@@ -256,12 +256,22 @@ class PPTGeneration(models.Model):
         max_length=255, null=True, blank=True, verbose_name="讲师名称"
     )
 
+    # Title (auto-generated or user-provided)
+    title = models.CharField(
+        max_length=255, null=True, blank=True, verbose_name="标题",
+        help_text="用于展示的标题，留空则自动使用课程名称或文件名",
+    )
+
     # Output
     output_ppt = models.FileField(
         upload_to="outputs/", null=True, blank=True, verbose_name="生成的PPT"
     )
     config_json = models.FileField(
         upload_to="configs/", null=True, blank=True, verbose_name="配置JSON"
+    )
+    preview_image = models.ImageField(
+        upload_to="previews/", null=True, blank=True, verbose_name="预览图",
+        help_text="PPT 首页预览图（自动生成）",
     )
 
     # Status tracking

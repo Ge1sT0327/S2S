@@ -1,25 +1,24 @@
 {% extends 'base.html' %}
 
-{% block title %}历史记录 - S2S{% endblock %}
+{% block title %}我的PPT - S2S{% endblock %}
 
 {% block content %}
 <div class="page-header">
-    <h2>📜 生成历史</h2>
+    <h2>📊 我的PPT</h2>
     <a href="{% url 'index' %}" class="btn btn-primary">+ 新建生成</a>
 </div>
 
+{% if generations %}
 <div class="card">
     <div class="card-body">
-        {% if generations %}
         <div class="table-responsive">
             <table class="data-table">
                 <thead>
                     <tr>
-                        <th>ID</th>
+                        <th>标题</th>
                         <th>状态</th>
-                        <th>课程名称</th>
                         <th>模板</th>
-                        <th>使用LLM</th>
+                        <th>大模型</th>
                         <th>创建时间</th>
                         <th>操作</th>
                     </tr>
@@ -27,13 +26,19 @@
                 <tbody>
                     {% for gen in generations %}
                     <tr>
-                        <td>#{{ gen.id }}</td>
+                        <td>
+                            <a href="{% url 'generation_detail' gen.pk %}" style="font-weight:600; color:var(--text-color); text-decoration:none;">
+                                {{ gen.title|default:"未命名" }}
+                            </a>
+                            {% if gen.course_name %}
+                            <br><small style="color:var(--text-light);">{{ gen.course_name }}</small>
+                            {% endif %}
+                        </td>
                         <td>
                             <span class="status-badge status-{{ gen.status }}">
                                 {{ gen.get_status_display }}
                             </span>
                         </td>
-                        <td>{{ gen.course_name|default:"-" }}</td>
                         <td>
                             {% if gen.template_file %}
                             自定义
@@ -43,7 +48,7 @@
                         </td>
                         <td>
                             {% if gen.use_llm %}
-                            ✅
+                            ✅ {{ gen.llm_provider|default:"" }}
                             {% else %}
                             ❌
                             {% endif %}
@@ -51,14 +56,13 @@
                         <td>{{ gen.created_at|date:"Y-m-d H:i" }}</td>
                         <td>
                             <div class="action-buttons">
-                                <a href="{% url 'generation_detail' gen.pk %}" class="btn btn-small btn-secondary">
-                                    查看
-                                </a>
-                                {% if gen.status == 'completed' %}
-                                <a href="{% url 'download_ppt' gen.pk %}" class="btn btn-small btn-success">
-                                    下载
-                                </a>
+                                <a href="{% url 'generation_detail' gen.pk %}" class="btn btn-small btn-secondary" title="查看详情">📋</a>
+                                {% if gen.status == 'completed' and gen.output_ppt %}
+                                <a href="{% url 'download_ppt' gen.pk %}" class="btn btn-small btn-success" title="下载PPT">📥</a>
                                 {% endif %}
+                                <button class="btn btn-small btn-warning"
+                                        onclick="deleteGen({{ gen.id }}, '{{ gen.title|escapejs|default:"未命名" }}')"
+                                        title="删除记录">🗑</button>
                             </div>
                         </td>
                     </tr>
@@ -66,12 +70,61 @@
                 </tbody>
             </table>
         </div>
-        {% else %}
-        <div class="empty-state">
-            <p>📭 暂无生成记录</p>
-            <a href="{% url 'index' %}" class="btn btn-primary">开始生成第一个PPT</a>
+
+        {% if page_obj.paginator.num_pages > 1 %}
+        <div class="pagination">
+            <div class="pagination-info">
+                共 {{ page_obj.paginator.count }} 条，第 {{ page_obj.number }}/{{ page_obj.paginator.num_pages }} 页
+            </div>
+            <div class="pagination-links">
+                {% if page_obj.has_previous %}
+                <a href="?page=1" class="btn btn-small btn-secondary">&laquo;</a>
+                <a href="?page={{ page_obj.previous_page_number }}" class="btn btn-small btn-secondary">&lsaquo;</a>
+                {% endif %}
+
+                {% for p in page_range %}
+                {% if p == page_obj.number %}
+                <span class="btn btn-small btn-primary">{{ p }}</span>
+                {% else %}
+                <a href="?page={{ p }}" class="btn btn-small btn-secondary">{{ p }}</a>
+                {% endif %}
+                {% endfor %}
+
+                {% if page_obj.has_next %}
+                <a href="?page={{ page_obj.next_page_number }}" class="btn btn-small btn-secondary">&rsaquo;</a>
+                <a href="?page={{ page_obj.paginator.num_pages }}" class="btn btn-small btn-secondary">&raquo;</a>
+                {% endif %}
+            </div>
         </div>
         {% endif %}
     </div>
 </div>
+{% else %}
+<div class="card">
+    <div class="card-body">
+        <div class="empty-state">
+            <p>📭 暂无PPT生成记录</p>
+            <a href="{% url 'index' %}" class="btn btn-primary">开始生成第一个PPT</a>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function deleteGen(id, title) {
+    if (!confirm('确定要删除「' + title + '」吗？\n\n此操作不可撤销。')) return;
+    fetch('/generation/' + id + '/delete/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCsrf(), 'Content-Type': 'application/json' },
+    })
+    .then(r => r.json())
+    .then(d => { if (d.success) location.reload(); else alert('删除失败: ' + d.error); });
+}
+function getCsrf() {
+    var m = document.cookie.match(/csrftoken=([^;]+)/);
+    return m ? m[1] : '';
+}
+</script>
 {% endblock %}

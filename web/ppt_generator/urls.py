@@ -16,6 +16,16 @@ urlpatterns = [
     path("generation/<int:pk>/status/", views.check_status, name="check_status"),
     path("generation/<int:pk>/download/", views.download_ppt, name="download_ppt"),
     path(
+        "generation/<int:pk>/delete/",
+        views.delete_generation,
+        name="delete_generation",
+    ),
+    path(
+        "generation/<int:pk>/regenerate/",
+        views.regenerate_generation,
+        name="regenerate_generation",
+    ),
+    path(
         "generation/<int:pk>/download-config/",
         views.download_config_json,
         name="download_config_json",
