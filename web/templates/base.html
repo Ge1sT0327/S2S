@@ -18,7 +18,7 @@
             </div>
             <ul class="nav-menu">
                 <li><a href="{% url 'index' %}" class="{% if request.path == '/' %}active{% endif %}">首页</a></li>
-                <li><a href="{% url 'history' %}" class="{% if 'history' in request.path %}active{% endif %}">历史记录</a>
+                <li><a href="{% url 'history' %}" class="{% if 'history' in request.path %}active{% endif %}">📊 我的PPT</a>
                 </li>
                 {% if user.is_authenticated %}
                 {% if is_developer %}

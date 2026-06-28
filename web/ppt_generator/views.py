@@ -331,6 +331,15 @@ def _run_generation_task(generation_id):
                 f"config_{generation.id}.json", ContentFile(f.read()), save=False
             )
 
+        # Auto-generate title if not set
+        if not generation.title:
+            auto_title = generation.course_name
+            if not auto_title and generation.docx_file:
+                auto_title = Path(generation.docx_file.name).stem
+            if not auto_title:
+                auto_title = f"PPT #{generation_id}"
+            generation.title = auto_title
+
         generation.mark_completed(
             output_path=generation.output_ppt.name,
             config_path=generation.config_json.name,
@@ -442,6 +451,86 @@ def download_ppt(request, pk):
 
 
 @login_required
+@require_http_methods(["POST"])
+def delete_generation(request, pk):
+    """删除生成记录及其关联文件。"""
+    generation = get_object_or_404(PPTGeneration, pk=pk, user=request.user)
+
+    try:
+        # 清理临时目录
+        import shutil
+        run_dir = settings.S2S_TEMP_DIR / f"web-{generation.id}"
+        if run_dir.exists():
+            shutil.rmtree(run_dir)
+
+        # 删除媒体文件
+        if generation.output_ppt:
+            generation.output_ppt.delete(save=False)
+        if generation.config_json:
+            generation.config_json.delete(save=False)
+        if generation.docx_file:
+            generation.docx_file.delete(save=False)
+        if generation.template_file:
+            generation.template_file.delete(save=False)
+        if generation.preview_image:
+            generation.preview_image.delete(save=False)
+
+        generation.delete()
+        return JsonResponse({"success": True, "message": "记录已删除"})
+    except Exception as e:
+        return JsonResponse({"success": False, "error": str(e)}, status=500)
+
+
+@login_required
+@require_http_methods(["POST"])
+def regenerate_generation(request, pk):
+    """基于已有记录的参数重新生成 PPT。"""
+    import threading
+
+    original = get_object_or_404(PPTGeneration, pk=pk, user=request.user)
+
+    # 创建新记录（复制原记录的关键参数）
+    new_gen = PPTGeneration.objects.create(
+        user=request.user,
+        title=original.title,
+        course_name=original.course_name,
+        college_name=original.college_name,
+        lecturer_name=original.lecturer_name,
+        use_llm=original.use_llm,
+        llm_config_choice=original.llm_config_choice,
+        llm_preset_config=original.llm_preset_config,
+        llm_provider=original.llm_provider,
+        llm_model=original.llm_model,
+        llm_api_key=original.llm_api_key,
+        llm_base_url=original.llm_base_url,
+        user_prompt=original.user_prompt,
+        template_name=original.template_name,
+        config_template=original.config_template,
+        docx_file=original.docx_file,
+        template_file=original.template_file,
+        config_template_file=original.config_template_file,
+        status="pending",
+    )
+
+    try:
+        new_gen.mark_processing()
+        thread = threading.Thread(
+            target=_run_generation_task, args=(new_gen.id,)
+        )
+        thread.daemon = True
+        thread.start()
+
+        return JsonResponse({
+            "success": True,
+            "message": "重新生成已启动",
+            "generation_id": new_gen.id,
+        })
+    except Exception as e:
+        new_gen.mark_failed(str(e))
+        return JsonResponse({"success": False, "error": str(e)}, status=500)
+
+
+@login_required
 @require_http_methods(["GET"])
 def download_config_json(request, pk):
     """
@@ -516,19 +605,32 @@ def download_preprocessed_script(request, pk):
 
 @login_required
 def history(request):
-    """View generation history (filtered by user)."""
-    # Each user can only see their own generation history
-    generations = PPTGeneration.objects.filter(user=request.user).order_by(
-        "-created_at"
-    )
+    """分页查询当前用户的 PPT 生成历史。"""
+    from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 
-    # Check if user is developer
     is_developer = (
         request.user.groups.filter(name="开发者").exists() or request.user.is_superuser
     )
 
+    queryset = PPTGeneration.objects.filter(user=request.user).order_by("-created_at")
+    paginator = Paginator(queryset, 10)
+    page_param = request.GET.get("page", 1)
+    try:
+        page_obj = paginator.page(page_param)
+    except (PageNotAnInteger, EmptyPage):
+        page_obj = paginator.page(1)
+
+    # Build pagination range (max 5 page links around current)
+    total = paginator.num_pages
+    current = page_obj.number
+    start = max(1, current - 2)
+    end = min(total, current + 2)
+    page_range = range(start, end + 1)
+
     context = {
-        "generations": generations,
+        "generations": page_obj,
+        "page_obj": page_obj,
+        "page_range": page_range,
         "is_developer": is_developer,
     }
     return render(request, "ppt_generator/history.html", context)

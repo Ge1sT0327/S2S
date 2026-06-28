@@ -4,8 +4,13 @@
 
 {% block content %}
 <div class="page-header">
-    <h2>📊 生成详情 #{{ generation.id }}</h2>
-    <a href="{% url 'index' %}" class="btn btn-secondary">← 返回首页</a>
+    <div>
+        <h2>📊 {{ generation.title|default:"未命名PPT" }}</h2>
+        {% if generation.course_name %}
+        <p class="subtitle">{{ generation.course_name }}</p>
+        {% endif %}
+    </div>
+    <a href="{% url 'history' %}" class="btn btn-secondary">← 返回列表</a>
 </div>
 
 <div class="grid-container">
@@ -45,6 +50,14 @@
                     {% endif %}
                     {% endif %}
                 </div>
+                <div style="margin-top:20px; text-align:center;">
+                    <button id="regenerateBtn" class="btn btn-warning" onclick="regenerate()">
+                        🔄 重新生成
+                    </button>
+                    <button id="deleteBtn" class="btn btn-small" style="background:#e74c3c;color:white;" onclick="deleteGeneration()">
+                        🗑 删除记录
+                    </button>
+                </div>
                 {% elif generation.status == 'failed' %}
                 <p class="status-message error">❌ 生成失败</p>
                 {% if generation.error_message %}
@@ -53,9 +66,12 @@
                     <pre>{{ generation.error_message }}</pre>
                 </div>
                 {% endif %}
-                <a href="{% url 'index' %}" class="btn btn-primary">
+                <button id="regenerateBtn" class="btn btn-warning" onclick="regenerate()">
                     🔄 重新生成
-                </a>
+                </button>
+                <button id="deleteBtn" class="btn btn-small" style="background:#e74c3c;color:white;" onclick="deleteGeneration()">
+                    🗑 删除记录
+                </button>
                 {% endif %}
             </div>
         </div>
@@ -242,6 +258,51 @@
             }
         }
         return cookieValue;
+    }
+
+    function regenerate() {
+        if (!confirm('将基于当前参数创建新的生成任务，确定继续？')) return;
+        const btn = document.getElementById('regenerateBtn');
+        btn.disabled = true;
+        btn.textContent = '⏳ 启动中...';
+        fetch('/generation/' + generationId + '/regenerate/', {
+            method: 'POST',
+            headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                window.location.href = '/generation/' + data.generation_id + '/';
+            } else {
+                alert('重新生成失败: ' + data.error);
+                btn.disabled = false;
+                btn.textContent = '🔄 重新生成';
+            }
+        })
+        .catch(error => {
+            alert('请求失败: ' + error);
+            btn.disabled = false;
+            btn.textContent = '🔄 重新生成';
+        });
+    }
+
+    function deleteGeneration() {
+        if (!confirm('确定要删除此记录吗？此操作不可撤销。')) return;
+        fetch('/generation/' + generationId + '/delete/', {
+            method: 'POST',
+            headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                window.location.href = '/history/';
+            } else {
+                alert('删除失败: ' + data.error);
+            }
+        })
+        .catch(error => {
+            alert('请求失败: ' + error);
+        });
     }
 </script>
 {% endblock %}

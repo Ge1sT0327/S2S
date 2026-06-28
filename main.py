@@ -46,6 +46,18 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--config-output", default=None, help="额外复制 JSON 的路径")
     parser.add_argument("--config-input", help="slides 模式：已有 JSON 文件路径")
     parser.add_argument("--use-llm", action="store_true", help="是否启用大模型")
+    parser.add_argument("--design-mode", choices=("template", "svg"), default="template",
+                        help="PPT generation mode: template fill / SVG design")
+    parser.add_argument("--design-palette", default="professional",
+                        help="Color palette for SVG design mode")
+    parser.add_argument("--design-industry", default="",
+                        help="Industry color override for SVG design")
+    parser.add_argument("--brand-name", default="", help="Brand profile name (corporate/academic/generic)")
+    parser.add_argument("--brand-dir", default="", help="Brand assets directory (logo, background, icons)")
+    parser.add_argument("--brand-logo", default="", help="Path to logo image")
+    parser.add_argument("--brand-background", default="", help="Path to background image")
+    parser.add_argument("--brand-watermark", default="", help="Watermark text")
+    parser.add_argument("--brand-footer", default="", help="Footer text")
     parser.add_argument("--llm-provider", default="deepseek", help="大模型提供商标识")
     parser.add_argument("--llm-model", default="deepseek-chat", help="大模型名称")
     parser.add_argument(
@@ -174,12 +186,32 @@ def run_generate_slides(
             json.dumps(config_data, ensure_ascii=False, indent=2), encoding="utf-8"
         )
 
-    slide_result = render_slides(
-        template_path=Path(args.template_ppt),
-        config=config_data,
-        output_name=args.slides_name,
-        run_dir=base_dir,
-    )
+    if args.design_mode == "svg" and args.use_llm:
+        from scripts.generate_slides import render_slides_svg
+        from scripts.docx_processing.llm_processor import choose_llm
+        llm = choose_llm(args.use_llm, args.llm_provider, args.llm_model, args.llm_base_url)
+        slide_result = render_slides_svg(
+            config=config_data,
+            run_dir=base_dir,
+            llm=llm,
+            output_name=args.slides_name,
+            canvas_fmt="ppt169",
+            palette=args.design_palette,
+            industry=args.design_industry,
+            brand_name=args.brand_name,
+            brand_dir=args.brand_dir,
+            brand_logo=args.brand_logo,
+            brand_background=args.brand_background,
+            brand_watermark=args.brand_watermark,
+            brand_footer=args.brand_footer,
+        )
+    else:
+        slide_result = render_slides(
+            template_path=Path(args.template_ppt),
+            config=config_data,
+            output_name=args.slides_name,
+            run_dir=base_dir,
+        )
 
     if args.ppt_output:
         target = Path(args.ppt_output)
